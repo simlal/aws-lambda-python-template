@@ -1,0 +1,42 @@
+[
+  {
+    "ParameterKey": "EcrRepoName",
+    "ParameterValue": "template-test"
+  },
+  {
+    "ParameterKey": "LambdaFunctionBaseName",
+    "ParameterValue": "templateTest"
+  },
+  {
+    "ParameterKey": "SecretNamesLambdaDev",
+    "ParameterValue": "service-dev/mysql,service-dev/other-secret"
+  },
+  {
+    "ParameterKey": "MysqlDevVpcId",
+    "ParameterValue": "vpc-0123456789abcdef0"
+  },
+  {
+    "ParameterKey": "MysqlDevSecurityGroupId",
+    "ParameterValue": "sg-0123456789abcdef0"
+  },
+  {
+    "ParameterKey": "PrivateSubnetIdsDev",
+    "ParameterValue": "subnet-0123456789abcdef0,subnet-0123456789abcdef1"
+  },
+  {
+    "ParameterKey": "SecretNamesLambdaProd",
+    "ParameterValue": "service-prod/mysql,service-prod/other-secret"
+  },
+  {
+    "ParameterKey": "MysqlProdVpcId",
+    "ParameterValue": "vpc-abcdef0123456789"
+  },
+  {
+    "ParameterKey": "MysqlProdSecurityGroupId",
+    "ParameterValue": "sg-abcdef0123456789"
+  },
+  {
+    "ParameterKey": "PrivateSubnetIdsProd",
+    "ParameterValue": "subnet-abcdef0123456789,subnet-abcdef0123456788"
+  }
+]

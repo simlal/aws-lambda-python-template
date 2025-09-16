@@ -1,0 +1,39 @@
+[project]
+name = "aws-lambda-python-template"
+version = "1.0.0"
+description = "A template for creating AWS Lambda functions with Python interacting with both RDS and external APIs."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "aiohttp>=3.12.15",
+    "boto3>=1.40.31",
+    "pydantic-settings>=2.10.1",
+    "pymysql>=1.1.2",
+    "requests>=2.32.5",
+]
+
+
+[tool.uv]
+# Configure PyPI as the default index
+index-url = "https://pypi.org/simple/"
+
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "C4", "ARG", "SIM", "PTH", "RUF"]
+ignore = ["E501"]                                               # Ignore line length warnings
+
+# Allow autofix for all enabled rules (when `--fix` is passed)
+fixable = ["ALL"]
+unfixable = []
+
+[tool.ruff.lint.flake8-quotes]
+docstring-quotes = "double"
+inline-quotes = "single"
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]     # Ignore unused imports in __init__ files
+"test_*.py" = ["ARG", "SIM"] # Ignore certain rules in test files

@@ -1,0 +1,195 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: aws-lambda-python-template ECR and lambdaFunctionTemplate stack
+Parameters:
+  EcrRepoName:
+    Type: String
+    Description: Name of the ECR repository (hyphen-separated and aws-lambda-python-template-prefix)
+  LambdaFunctionBaseName:
+    Type: String
+    Description: Lambda function basename (without '_prod' or '_dev' suffix) in camelCasing
+  SecretNamesLambdaDev:
+    Type: String
+    Description: Comma-separated secrets for Lambda-dev stage and RDS MySQL-dev cluster
+  MysqlDevVpcId:
+    Type: String
+    Description: The VPC ID where MySQL and Lambda Dev reside
+  MysqlDevSecurityGroupId:
+    Type: String
+    Description: Security Group Id for MySQL-dev stage
+  PrivateSubnetIdsDev:
+    Type: CommaDelimitedList
+    Description: Private subnet IDs for Lambda-dev stage
+  SecretNamesLambdaProd:
+    Type: String
+    Description: Comma-separated secrets for Lambda-prod stage and RDS MySQL-prod cluster
+  MysqlProdVpcId:
+    Type: String
+    Description: The VPC ID where MySQL and Lambda reside
+  MysqlProdSecurityGroupId:
+    Type: String
+    Description: Security Group Id for MySQL-prod stage
+  PrivateSubnetIdsProd:
+    Type: CommaDelimitedList
+    Description: Private subnet IDs for Lambda-prod stage
+Resources:
+  # ECR to store dev and prod images
+  ECRRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub "aws-lambda-python-template/${EcrRepoName}"
+      LifecyclePolicy:
+        LifecyclePolicyText: !Sub |
+          {
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Expire old prod images",
+                "selection": {
+                  "tagStatus": "tagged",
+                  "tagPrefixList": ["${LambdaFunctionBaseName}_prod"],
+                  "countType": "imageCountMoreThan",
+                  "countNumber": 2
+                },
+                "action": {
+                  "type": "expire"
+                }
+              },
+              {
+                "rulePriority": 2,
+                "description": "Expire old dev images",
+                "selection": {
+                  "tagStatus": "tagged",
+                  "tagPrefixList": ["${LambdaFunctionBaseName}_dev"],
+                  "countType": "imageCountMoreThan",
+                  "countNumber": 2
+                },
+                "action": {
+                  "type": "expire"
+                }
+              }
+            ]
+          }
+  # Lambda_dev resources
+  LambdaDevExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${LambdaFunctionBaseName}-dev-role"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - lambda.amazonaws.com
+            Action:
+              - sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+        - !Sub arn:aws:iam::${AWS::AccountId}:policy/defaultLambda-SecretManagerPolicy-dev
+        - !Sub arn:aws:iam::${AWS::AccountId}:policy/SecretsManagerRdsClusterDefaultDev
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+  # Security Group for Lambda
+  LambdaDevSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub "${LambdaFunctionBaseName}_dev SG for MySQL access."
+      VpcId: !Ref MysqlDevVpcId
+      SecurityGroupEgress:
+        # mysql access
+        - IpProtocol: "tcp"
+          FromPort: 3306
+          ToPort: 3306
+          DestinationSecurityGroupId: !Ref MysqlDevSecurityGroupId
+        # Internet access
+        - IpProtocol: "-1"
+          CidrIp: "0.0.0.0/0"
+  # Allow Lambda to connect to MySQL (Inbound rule on MySQL SG)
+  LambdaToMySQLIngressRuleDev:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref MysqlDevSecurityGroupId
+      IpProtocol: "tcp"
+      FromPort: 3306
+      ToPort: 3306
+      SourceSecurityGroupId: !Ref LambdaDevSecurityGroup
+  # Deploy initially with hello-world image
+  LambdaFunctionDev:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${LambdaFunctionBaseName}_dev"
+      Description: Write a generic description of the lambda function (dev environment).
+      Role: !GetAtt LambdaDevExecutionRole.Arn
+      Code:
+        ImageUri: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/aws-lambda-python-template/bootstrap-lambda-image:latest"
+      PackageType: Image
+      MemorySize: 256
+      Timeout: 30
+      Environment:
+        Variables:
+          AWS_SECRET_NAMES: !Ref SecretNamesLambdaDev
+      VpcConfig:
+        SecurityGroupIds:
+          - !Ref LambdaDevSecurityGroup
+        SubnetIds: !Ref PrivateSubnetIdsDev
+  # Lambda prod resources
+  LambdaProdExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${LambdaFunctionBaseName}-prod-role"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - lambda.amazonaws.com
+            Action:
+              - sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+        - !Sub arn:aws:iam::${AWS::AccountId}:policy/defaultLambda-SecretManagerPolicy-prod
+        - !Sub arn:aws:iam::${AWS::AccountId}:policy/SecretsManagerRdsClusterDefaultProd
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+  # Security Group for Lambda
+  LambdaProdSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub "${LambdaFunctionBaseName}_prod SG for MySQL access."
+      VpcId: !Ref MysqlProdVpcId
+      SecurityGroupEgress:
+        # mysql access
+        - IpProtocol: "tcp"
+          FromPort: 3306
+          ToPort: 3306
+          DestinationSecurityGroupId: !Ref MysqlProdSecurityGroupId
+        # Internet access
+        - IpProtocol: "-1"
+          CidrIp: "0.0.0.0/0"
+  # Allow Lambda to connect to MySQL (Inbound rule on MySQL SG)
+  LambdaToMySQLIngressRuleProd:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref MysqlProdSecurityGroupId
+      IpProtocol: "tcp"
+      FromPort: 3306
+      ToPort: 3306
+      SourceSecurityGroupId: !Ref LambdaProdSecurityGroup
+  # Lambda function
+  LambdaFunctionProd:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${LambdaFunctionBaseName}_prod"
+      Description: Write a generic description of the lambda function (prod environment).
+      Role: !GetAtt LambdaProdExecutionRole.Arn
+      Code:
+        ImageUri: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/aws-lambda-python-template/bootstrap-lambda-image:latest"
+      PackageType: Image
+      MemorySize: 256
+      Timeout: 30
+      Environment:
+        Variables:
+          AWS_SECRET_NAMES: !Ref SecretNamesLambdaProd
+      VpcConfig:
+        SecurityGroupIds:
+          - !Ref LambdaProdSecurityGroup
+        SubnetIds: !Ref PrivateSubnetIdsProd
